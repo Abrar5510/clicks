@@ -39,10 +39,12 @@ export function readClick(recording, rate) {
   const quiet = [...env].sort((a, b) => a - b)[Math.floor(env.length / 2)] + 1e-6;
   const aboveNoise = 20 * Math.log10(peak / quiet);
   // How long it stays within 20 dB of its loudest moment.
+  // A voice pulses, so a dip shorter than 4 ms does not end the sound.
   const loud = i => i >= 0 && i < env.length && env[i] > peak / 10;
+  const next = (i, dir) => Array.from({ length: 8 }, (_, k) => i + dir * (k + 1)).find(loud);
   let from = at, to = at;
-  while (loud(from - 1)) from--;
-  while (loud(to + 1)) to++;
+  for (let i = next(from, -1); i !== undefined; i = next(from, -1)) from = i;
+  for (let i = next(to, 1); i !== undefined; i = next(to, 1)) to = i;
   const ms = (to - from + 1) * 0.5;
   const start = Math.max(0, from * STEP - 8);
   const piece = x.slice(start, start + Math.round(KEEP * RATE));
