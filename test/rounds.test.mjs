@@ -19,12 +19,19 @@ for (const id of ['small_empty_house', 'lebombo', 'photo_studio_loft_hall']) {
     assert.ok(places.length >= 3, `${places.length} places`);
     const counts = [0, 2, 4].map(levelIndex => {
       const total = Object.fromEntries(skills.map(s => [s, 0]));
-      for (const room of places) for (const r of roundsFor({ room, levelIndex, hrtf, click, net }).rounds) {
-        const [a, b] = r.headings.map(h => truthAt(room, h));
-        if (r.skill === 'doorway') assert.ok(a.open && !b.open);
-        if (r.skill === 'nearer') assert.ok(a.near < b.near);
-        if (r.skill === 'side') assert.equal(r.answer, a.side > 0 ? 'left' : 'right');
-        total[r.skill]++;
+      for (const room of places) {
+        const { echoes, rounds } = roundsFor({ room, levelIndex, hrtf, click, net });
+        const loud = new Map();
+        const db = h => loud.get(h) ?? loud.set(h, (w => E.decibels(Math.max(E.energy(w.left), E.energy(w.right))))(E.hearEchoes(echoes, hrtf, h, click, E.LEVELS[levelIndex].beam))).get(h);
+        for (const r of rounds) {
+          if (r.skill === 'doorway') assert.ok(db(r.headings[0]) < db(r.headings[1]), 'the gap is quieter, as the feedback says');
+          if (r.skill === 'nearer') assert.ok(db(r.headings[0]) > db(r.headings[1]), 'the nearer surface is louder, as the feedback says');
+          const [a, b] = r.headings.map(h => truthAt(room, h));
+          if (r.skill === 'doorway') assert.ok(a.open && !b.open);
+          if (r.skill === 'nearer') assert.ok(a.near < b.near);
+          if (r.skill === 'side') assert.equal(r.answer, a.side > 0 ? 'left' : 'right');
+          total[r.skill]++;
+        }
       }
       return skills.map(s => total[s]);
     });

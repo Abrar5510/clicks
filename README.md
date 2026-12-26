@@ -46,7 +46,7 @@ It is practice, not a mobility aid. It cannot replace a cane, a guide dog or an 
 | Part | Kind | Why it is needed |
 |---|---|---|
 | Depth network | Pretrained vision transformer, on the device | Turns ordinary photos into metres, so any phone can bring in a real room. No depth camera needed. |
-| Listener | Small neural network, trained for this project | Two walls can sound more different than a wall and a doorway. Plain loudness cannot say how hard a question is. The listener hears every possible question first and rates how clear its clue is. |
+| Listener | Small neural network, trained for this project | Two walls can sound more different than a wall and a doorway. Plain loudness cannot say how hard a question is. The listener hears every possible question first and rates how clear its clue is. Questions where the clue is missing or misleading are never asked. |
 | Tutor | Bayesian model, updated after each answer | Keeps a belief about the faintest clue you can catch in each skill. It picks questions that teach it most about you and that work on your weakest skill, and moves you towards real echoes. |
 
 The echo engine is physics, and the click coach is measurement. Neither is AI, and we do not call them that.

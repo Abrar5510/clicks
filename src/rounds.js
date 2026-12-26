@@ -1,5 +1,5 @@
 // Turns a room into practice rounds, and rates how hard each one is by asking the listener.
-import { LEVELS, wallEchoes, hearEchoes, signed, wrap } from './echo.js';
+import { LEVELS, wallEchoes, hearEchoes, energy, decibels, signed, wrap } from './echo.js';
 import { distanceAt } from './room.js';
 import { features, listen } from './listener.js';
 
@@ -10,6 +10,7 @@ export const SKILLS = {
 };
 const STEP = 10;                 // a heading every 10 degrees
 const CLEAR = { near: 0.3, side: 0.35 }; // smallest true difference worth asking about (log distance)
+const TAUGHT = 2;                // dB: the clue the feedback describes must really be there
 const FAIR = 0.5;                // the listener must favour the right answer by at least this much
 
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -29,10 +30,11 @@ export function roundsFor({ room, levelIndex, hrtf, click, net }) {
   const level = LEVELS[levelIndex];
   const echoes = wallEchoes(room.walls, level.stretch);
   const headings = [...Array.from({ length: 360 / STEP }, (_, i) => i * STEP), ...room.openings.map(o => wrap(o.az))];
-  const spots = headings.map(heading => ({ heading, truth: truthAt(room, heading) })).filter(s => s.truth.sure).map(s => ({
-    ...s,
-    heard: listen(net, features(hearEchoes(echoes, hrtf, s.heading, click, level.beam), level)),
-  }));
+  const spots = headings.map(heading => ({ heading, truth: truthAt(room, heading) })).filter(s => s.truth.sure).map(s => {
+    const wet = hearEchoes(echoes, hrtf, s.heading, click, level.beam);
+    const [left, right] = [decibels(energy(wet.left)), decibels(energy(wet.right))];
+    return { ...s, heard: listen(net, features(wet, level)), loud: Math.max(left, right), tilt: left - right };
+  });
   const error = net.spread[levelIndex];
   const metres = s => Math.exp(s.truth.near);
   const pairs = (skill, ok, gap) => spots.flatMap(a => spots.filter(b => ok(a, b)).map(b =>
@@ -40,10 +42,10 @@ export function roundsFor({ room, levelIndex, hrtf, click, net }) {
   return {
     echoes,
     rounds: [
-      ...pairs('doorway', (a, b) => a.truth.open && !b.truth.open, (a, b) => (a.heard.open - b.heard.open) / error.open / Math.SQRT2),
-      ...pairs('nearer', (a, b) => !a.truth.open && !b.truth.open && b.truth.near - a.truth.near > CLEAR.near,
+      ...pairs('doorway', (a, b) => a.truth.open && !b.truth.open && b.loud - a.loud > TAUGHT, (a, b) => (a.heard.open - b.heard.open) / error.open / Math.SQRT2),
+      ...pairs('nearer', (a, b) => !a.truth.open && !b.truth.open && b.truth.near - a.truth.near > CLEAR.near && a.loud > b.loud,
         (a, b) => (b.heard.near - a.heard.near) / error.near / Math.SQRT2),
-      ...spots.filter(s => Math.abs(s.truth.side) > CLEAR.side).map(s => ({
+      ...spots.filter(s => Math.abs(s.truth.side) > CLEAR.side && s.tilt * s.truth.side > 0).map(s => ({
         skill: 'side', levelIndex, headings: [s.heading], answer: s.truth.side > 0 ? 'left' : 'right',
         strength: s.heard.side * Math.sign(s.truth.side) / error.side,
       })),
