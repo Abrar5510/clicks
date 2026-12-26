@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { scanView, mergeScans, planFromRing } from '../src/room.js';
+import { scanView, mergeScans, planFromRing, paintPanorama, PANO } from '../src/room.js';
 import { VIEW, toTensor } from '../src/depth-input.js';
 
 const require = createRequire(import.meta.url);
@@ -14,7 +14,7 @@ if (!modelPath) throw new Error('Usage: build-rooms.mjs <panorama folder> <model
 const ROOMS = {
   small_empty_house: 'Empty house', lebombo: 'Sunny flat', photo_studio_loft_hall: 'Old loft',
 };
-const DEG = Math.PI / 180, HFOV = 75, STEP = 30, PW = 2048, PH = 1024, DW = 1024, DH = 512, MAX_M = 12;
+const DEG = Math.PI / 180, HFOV = 75, STEP = 30, PW = 2048, PH = 1024;
 const session = await ort.InferenceSession.create(modelPath);
 const out = new URL('../data/rooms/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
@@ -32,26 +32,6 @@ function lookAt(pano, yaw) {
   return rgb;
 }
 
-// Distance for every pixel of the panorama, taken from the view that looks at it most directly.
-function depthPanorama(views, scales) {
-  const { w, h } = VIEW, f = w / 2 / Math.tan(HFOV / 2 * DEG);
-  const img = new Uint8Array(DW * DH);
-  for (let py = 0; py < DH; py++) for (let px = 0; px < DW; px++) {
-    const az = (px + 0.5) / DW * 360, el = (0.5 - (py + 0.5) / DH) * 180;
-    const i = Math.round(az / STEP) % views.length;
-    const off = ((az - views[i].yaw + 540) % 360 - 180) * DEG;
-    const x = Math.tan(off), y = -Math.tan(el * DEG) * Math.hypot(x, 1);
-    const u = Math.floor(x * f + w / 2), v = Math.min(h - 1, Math.max(0, Math.floor(y * f + h / 2)));
-    const outside = Math.abs(y * f) > h / 2;
-    // Above and below the photos, continue the ceiling or floor plane.
-    const z = views[i].depth[v * w + u] * scales[i];
-    const edge = z * Math.hypot(x, (v + 0.5 - h / 2) / f, 1);
-    const r = outside ? Math.abs(z * (v + 0.5 - h / 2) / f / Math.sin(el * DEG)) : edge;
-    img[py * DW + px] = Math.round(Math.min(1, r / MAX_M) * 255);
-  }
-  return img;
-}
-
 for (const [id, name] of Object.entries(ROOMS).filter(([id]) => !only.length || only.includes(id))) {
   const photo = sharp(join(photos, `${id}.jpg`)).resize(PW, PH).removeAlpha();
   const pano = await photo.clone().raw().toBuffer();
@@ -64,10 +44,10 @@ for (const [id, name] of Object.entries(ROOMS).filter(([id]) => !only.length || 
   const { ring, scales } = mergeScans(views.map(scanView));
   const { walls, openings } = planFromRing(ring);
   const round = x => Math.round(x * 100) / 100;
-  writeFileSync(join(out, `${id}.json`), JSON.stringify({ id, name, credit: 'Photo: Poly Haven (CC0)', maxMetres: MAX_M,
-    ring: ring.map(round) }));
+  writeFileSync(join(out, `${id}.json`), JSON.stringify({ id, name, credit: 'Photo: Poly Haven (CC0)', ring: ring.map(round) }));
   await photo.clone().jpeg({ quality: 78 }).toFile(join(out, `${id}.jpg`));
-  await sharp(depthPanorama(views, scales), { raw: { width: DW, height: DH, channels: 1 } }).png().toFile(join(out, `${id}-depth.png`));
+  await photo.clone().resize(700).jpeg({ quality: 70 }).toFile(join(out, `${id}-small.jpg`));
+  await sharp(paintPanorama(views, scales, ring).depth, { raw: { width: PANO.w, height: PANO.h, channels: 1 } }).png().toFile(join(out, `${id}-depth.png`));
   console.log(name, '| scales', scales.map(s => s.toFixed(2)).join(' '), '\n  walls', walls.length,
     '| openings', openings.map(o => `${o.az.toFixed(0)} deg, ${o.width.toFixed(1)} m wide, ${o.beyond.toFixed(1)} m beyond`).join('; ') || 'none');
 }

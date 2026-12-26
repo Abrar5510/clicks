@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clicks: learn to see with sound</title>
+<meta name="description" content="Click your tongue, hear the echo your own room would make, and learn to find the way out with your eyes closed.">
+<meta name="theme-color" content="#1a1030">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/atkinson-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="world">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <p id="cue" aria-hidden="true"></p>
+</div>
+
+<main id="panel">
+  <header>
+    <button id="home" class="plain" type="button">Clicks</button>
+    <button id="speak" class="plain" type="button" aria-pressed="false">Read aloud</button>
+  </header>
+
+  <section data-screen="start">
+    <h1 tabindex="-1">Hear the room.</h1>
+    <p>Some blind people click their tongue and hear walls and doorways in the echo. It is a skill, and you can practise it here, in a room you know.</p>
+    <p>You need headphones. You can use Clicks with your eyes closed, from the keyboard or with a screen reader.</p>
+    <div class="actions">
+      <button class="dome" type="button" data-go="ears">Start</button>
+      <button class="flat" type="button" id="hear-one">Hear one click</button>
+    </div>
+  </section>
+
+  <section data-screen="ears" hidden>
+    <h1 tabindex="-1">Which ear?</h1>
+    <p>Put your headphones on. You will hear a click on one side.</p>
+    <div class="actions">
+      <button class="dome" type="button" data-ear="left">Left</button>
+      <button class="dome" type="button" data-ear="right">Right</button>
+      <button class="flat" type="button" id="ear-again">Play it again</button>
+    </div>
+    <p class="note" id="ear-note"></p>
+  </section>
+
+  <section data-screen="click" hidden>
+    <h1 tabindex="-1">Make your click</h1>
+    <p>Press your tongue to the roof of your mouth, just behind your teeth. Snap it down. You want a short, sharp “tk”.</p>
+    <div class="actions">
+      <button class="dome" type="button" id="record">Record my click</button>
+      <button class="flat" type="button" id="sample-click">Use the sample click</button>
+    </div>
+    <div id="click-result" hidden>
+      <p id="click-verdict"></p>
+      <dl class="measures">
+        <div><dt>Length</dt><dd id="m-ms"></dd></div>
+        <div><dt>Pitch</dt><dd id="m-hz"></dd></div>
+        <div><dt>Above the noise</dt><dd id="m-db"></dd></div>
+      </dl>
+      <p class="note">Expert clicks last about 3 ms and are strongest between 2 and 4 kHz.</p>
+      <button class="flat" type="button" id="keep-click">Practise with this click</button>
+    </div>
+  </section>
+
+  <section data-screen="room" hidden>
+    <h1 tabindex="-1">Choose a room</h1>
+    <div class="rooms" id="rooms"></div>
+    <h2>Or use your own</h2>
+    <p>Stand in the middle and hold your phone sideways. Take six photos, one at every second hour on a clock face, turning right: 12, 2, 4, 6, 8, 10.</p>
+    <label class="flat file" for="photos">Add photos of my room</label>
+    <input id="photos" type="file" accept="image/*" multiple>
+    <p class="note" id="photo-note">Your photos stay on this device. The first time, a 27 MB depth network is downloaded.</p>
+    <progress id="photo-progress" max="1" value="0" hidden aria-label="Measuring your room"></progress>
+  </section>
+
+  <section data-screen="look" hidden>
+    <h1 tabindex="-1">Turn and listen</h1>
+    <p id="look-text"></p>
+    <div class="actions">
+      <button class="round" type="button" data-turn="-15" aria-label="Turn left">◀</button>
+      <button class="dome" type="button" id="click-now">Click</button>
+      <button class="round" type="button" data-turn="15" aria-label="Turn right">▶</button>
+    </div>
+    <div class="actions">
+      <button class="flat" type="button" id="lights">Turn the lights off</button>
+      <button class="flat" type="button" id="sensor" hidden>Turn by moving my phone</button>
+    </div>
+    <p class="note keys">Keyboard: left and right arrows turn you, the space bar clicks.</p>
+    <button class="flat" type="button" data-go="practice">Start practice</button>
+  </section>
+
+  <section data-screen="practice" hidden>
+    <p class="where" id="round-count"></p>
+    <h1 tabindex="-1" id="ask"></h1>
+    <p id="hint"></p>
+    <div class="actions" id="choices"></div>
+    <div id="feedback" hidden>
+      <p id="verdict"></p>
+      <button class="dome" type="button" id="next">Next</button>
+      <button class="flat" type="button" id="compare">Hear it with the lights on</button>
+    </div>
+    <button class="flat" type="button" id="again">Play again</button>
+    <div class="fade">
+      <label for="realness">How real the echoes are</label>
+      <meter id="realness" min="0" max="5" value="1"></meter>
+      <p class="note" id="level-name"></p>
+    </div>
+  </section>
+
+  <section data-screen="find" hidden>
+    <h1 tabindex="-1">Find the way out</h1>
+    <p id="find-text">The lights are off. Turn, click, and stop when you are facing a way through.</p>
+    <div class="actions" id="find-actions">
+      <button class="round" type="button" data-turn="-15" aria-label="Turn left">◀</button>
+      <button class="dome" type="button" id="find-click">Click</button>
+      <button class="round" type="button" data-turn="15" aria-label="Turn right">▶</button>
+      <button class="flat" type="button" id="here">It’s here</button>
+    </div>
+    <button class="dome" type="button" id="find-done" hidden>See what you learned</button>
+  </section>
+
+  <section data-screen="results" hidden>
+    <h1 tabindex="-1" id="result-title"></h1>
+    <p id="result-text"></p>
+    <ul class="skills" id="skills"></ul>
+    <p class="note">A fuller bar means you catch a fainter difference.</p>
+    <div class="actions">
+      <button class="dome" type="button" data-go="practice">Practise again</button>
+      <button class="flat" type="button" data-go="room">Change room</button>
+    </div>
+    <p class="note">Clicks is practice, not a mobility aid. It cannot replace a cane, a guide dog or an instructor.</p>
+  </section>
+
+  <p id="live" class="sr" aria-live="polite"></p>
+  <p id="problem" role="alert" hidden></p>
+  <footer><a href="https://github.com/Abrar5510/clicks">How it works</a></footer>
+</main>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

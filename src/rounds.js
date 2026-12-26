@@ -34,8 +34,9 @@ export function roundsFor({ room, levelIndex, hrtf, click, net }) {
     heard: listen(net, features(hearEchoes(echoes, hrtf, s.heading, click, level.beam), level)),
   }));
   const error = net.spread[levelIndex];
+  const metres = s => Math.exp(s.truth.near);
   const pairs = (skill, ok, gap) => spots.flatMap(a => spots.filter(b => ok(a, b)).map(b =>
-    ({ skill, levelIndex, headings: [a.heading, b.heading], strength: gap(a, b) })));
+    ({ skill, levelIndex, headings: [a.heading, b.heading], metres: [metres(a), metres(b)], strength: gap(a, b) })));
   return {
     echoes,
     rounds: [

@@ -198,3 +198,42 @@ export function placesToStand(plan, count = 4, clearance = 0.8, reach = 1.7) {
   }
   return chosen;
 }
+
+// One 360-degree picture with a distance for every pixel, stitched from the views, so the
+// room can be lit up by sound. Directions nobody photographed stay dark.
+export const PANO = { w: 1024, h: 512, maxMetres: 12 };
+export function paintPanorama(views, scales, ring) {
+  const { w: W, h: H, maxMetres } = PANO;
+  const depth = new Uint8ClampedArray(W * H), color = new Uint8ClampedArray(W * H * 4);
+  const lens = views.map(v => v.w / 2 / Math.tan(v.hfov / 2 * DEG));
+  for (let px = 0; px < W; px++) {
+    const az = (px + 0.5) / W * 360;
+    const offs = views.map(v => ((az - v.yaw + 540) % 360) - 180);
+    const i = offs.reduce((b, o, k) => Math.abs(o) < Math.abs(offs[b]) ? k : b, 0);
+    const view = views[i], f = lens[i], x = Math.tan(offs[i] * DEG);
+    const inside = Math.abs(offs[i]) < view.hfov / 2;
+    for (let py = 0; py < H; py++) {
+      const el = (0.5 - (py + 0.5) / H) * 180, at = py * W + px;
+      color[at * 4 + 3] = 255;
+      if (!inside) { // guessed: a wall as far away as its neighbours
+        const flat = ring[Math.floor(az)] / Math.max(0.05, Math.cos(el * DEG));
+        const plane = (el < 0 ? CAMERA_HEIGHT : 1) / Math.max(0.01, Math.abs(Math.sin(el * DEG)));
+        depth[at] = Math.min(flat, plane) / maxMetres * 255;
+        color.set([46, 36, 70], at * 4);
+        continue;
+      }
+      const y = -Math.tan(el * DEG) * Math.hypot(x, 1);
+      const u = Math.min(view.w - 1, Math.max(0, Math.floor(x * f + view.w / 2)));
+      const row = Math.floor(y * f + view.h / 2), v = Math.min(view.h - 1, Math.max(0, row));
+      const z = view.depth[v * view.w + u] * scales[i];
+      const yv = (v + 0.5 - view.h / 2) / f;
+      const r = row === v ? z * Math.hypot(x, yv, 1) : Math.abs(z * yv / Math.sin(el * DEG)); // past the photo: carry on the floor or ceiling
+      depth[at] = Math.min(1, r / maxMetres) * 255;
+      if (view.rgba) { // fade out where the photo ends, instead of smearing its last row
+        const k = (v * view.w + u) * 4, dim = row === v ? 1 : Math.max(0.15, 1 - Math.abs(row - v) / 60);
+        for (let c = 0; c < 3; c++) color[at * 4 + c] = view.rgba[k + c] * dim;
+      }
+    }
+  }
+  return { depth, color };
+}
