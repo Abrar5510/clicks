@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>How Clicks works</title>
+<style>
+@font-face { font-family: Atkinson; src: url(../assets/atkinson-next.woff2); font-weight: 400 800; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1800px; height: 1200px; background: #ffc629; color: #1a1030; font: 500 31px/1.35 Atkinson; padding: 84px 90px; }
+h1 { font-size: 84px; line-height: 1; letter-spacing: -.025em; font-weight: 800; margin-bottom: 64px; }
+ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 40px; position: relative; }
+li { position: relative; padding-top: 128px; }
+li::before { content: ""; position: absolute; top: 0; left: 0; width: 96px; height: 96px; border-radius: 50%; background: #1a1030; }
+li::after { content: ""; position: absolute; top: 45px; left: 118px; right: -22px; height: 6px; background: radial-gradient(circle, #1a1030 3px, transparent 3.5px) 0 0 / 18px 6px; }
+li:last-child::after { display: none; }
+li.net::before { background: #1a1030 radial-gradient(circle, #ffc629 5px, transparent 5.6px) 6px 6px / 21px 21px; }
+b { display: block; font-size: 42px; line-height: 1.1; font-weight: 800; margin-bottom: 14px; }
+.back { margin-top: 62px; background: #1a1030; color: #fff6dc; padding: 46px 54px 50px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 54px; }
+.back b { color: #ffc629; display: flex; gap: 18px; align-items: center; }
+.back b::before { content: ""; flex: none; width: 44px; height: 44px; border-radius: 50%; background: #ffc629 radial-gradient(circle, #1a1030 3px, transparent 3.5px) 5px 5px / 11px 11px; }
+.back .plain b::before { background: #ffc629; }
+.key { margin-top: 34px; font-size: 28px; }
+</style>
+<h1>From six photos to an echo</h1>
+<ol>
+<li class="net"><b>Depth network</b>Depth Anything V2 reads the distance to every pixel. It runs in your browser, so photos never leave it.</li>
+<li><b>Room plan</b>Six views become one ring of distances, then walls and the gaps between them.</li>
+<li><b>Echo engine</b>Adds up the reflection from every 2 cm of wall, then filters it with ear responses measured at MIT.</li>
+<li><b>Headphones</b>You click, hear two directions and choose one. Early echoes are slowed and louder.</li>
+</ol>
+<div class="back">
+<div><b>Listener</b>A small network trained for Clicks on 21,000 simulated clicks. It hears every possible question first and rates how strong the clue is.</div>
+<div><b>Tutor</b>Keeps a belief about how faint a clue you can hear in each skill. After every answer it updates, then picks the next question.</div>
+<div class="plain"><b>Click coach</b>Measures your own click against published recordings of experts, and tells you how to sharpen it.</div>
+</div>
+<p class="key">Dotted circles are AI. Plain circles are physics and measurement.</p>

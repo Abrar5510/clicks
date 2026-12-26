@@ -30,6 +30,7 @@ photos ─► depth network ─► distance ring ─► wall plan ─► echo en
 | Part | What it does | AI or not |
 |---|---|---|
 | Depth | Depth Anything V2 (metric, indoor) turns each photo into metres, on the device | Neural network |
+| Listener | Small network trained on simulated clicks; rates how hard each question is before you hear it | Neural network, trained here |
 | Tutor | Bayesian model of which echo differences you can and can't hear; picks the round it learns most from | Machine learning, online |
 | Echo engine | Sums the reflection from every patch of wall, then filters it by direction with measured ear responses | Physics |
 | Click coach | Measures your click against published figures for expert clicks | Signal analysis |
@@ -51,9 +52,9 @@ Each stage ends with its tests passing and a commit. No stage starts before that
 
 1. **Echo engine** (`src/echo.js`). Gate: arrival times match 2r/c, left and right are
    correct, and a wall and an opening differ clearly at every level, including real speed.
-2. **Room from photos** (`src/room.js`, `src/depth.js`). Gate: known synthetic rooms are
+2. **Room from photos** (`src/room.js`, `src/depth-worker.js`). Gate: known synthetic rooms are
    recovered, and the real doorways in the sample panoramas are found.
-3. **Tutor** (`src/tutor.js`). Gate: on simulated learners it finds the weak skill, and does
+3. **Listener and tutor** (`src/listener.js`, `src/tutor.js`). Gate: on simulated learners it finds the weak skill, and does
    so in fewer rounds than random practice.
 4. **Click coach** (`src/click.js`). Gate: accepts model clicks, rejects speech, hum and noise.
 5. **App** (`index.html`, `src/app.js`). Gate: full session by mouse and by keyboard alone,

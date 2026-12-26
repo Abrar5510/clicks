@@ -35,7 +35,7 @@ export async function nextRound() {
   if (mine.count === ROUNDS) return startFinding(mine);
   silence();
   if (mine.count && mine.count % MOVE_EVERY === 0) standIn((state.place + 1) % state.places.length);
-  scene.lights(false); scene.mark(null);
+  scene.idle(false); scene.lights(false); scene.mark(null); // dark again, so nothing gives the answer away
   const { place, level, rounds } = await fairRounds();
   if (lesson !== mine) return;
   standIn(place);
@@ -138,7 +138,7 @@ let hunt = null;
 async function startFinding(done) {
   const place = state.places.findIndex(p => p.openings.length);
   if (place < 0) return showResults(done, null);
-  standIn(place); scene.lights(false); scene.mark(null);
+  standIn(place); scene.idle(false); scene.lights(false); scene.mark(null);
   const starts = Array.from({ length: 24 }, (_, i) => i * 15).filter(h => nearestOpening(h).off > nearestOpening(h).opening.angle / 2 + 35);
   face(starts.length ? starts[Math.floor(Math.random() * starts.length)] : wrap(state.places[place].openings[0].az + 180), true);
   go('find');
