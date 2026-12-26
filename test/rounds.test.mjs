@@ -25,6 +25,10 @@ for (const id of ['small_empty_house', 'lebombo', 'photo_studio_loft_hall']) {
         const db = h => loud.get(h) ?? loud.set(h, (w => E.decibels(Math.max(E.energy(w.left), E.energy(w.right))))(E.hearEchoes(echoes, hrtf, h, click, E.LEVELS[levelIndex].beam))).get(h);
         for (const r of rounds) {
           if (r.skill === 'doorway') assert.ok(db(r.headings[0]) < db(r.headings[1]), 'the gap is quieter, as the feedback says');
+          if (r.skill === 'side') {
+            const w = E.hearEchoes(echoes, hrtf, r.headings[0], click, E.LEVELS[levelIndex].beam);
+            assert.equal(r.answer, E.energy(w.left) > E.energy(w.right) ? 'left' : 'right', 'the closer side is the louder ear');
+          }
           if (r.skill === 'nearer') assert.ok(db(r.headings[0]) > db(r.headings[1]), 'the nearer surface is louder, as the feedback says');
           const [a, b] = r.headings.map(h => truthAt(room, h));
           if (r.skill === 'doorway') assert.ok(a.open && !b.open);
