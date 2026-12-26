@@ -6,7 +6,11 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "start": "npx --yes serve -l 4173 ."
+  },
+  "devDependencies": {
+    "onnxruntime-node": "^1.31.1",
+    "sharp": "^0.35.6"
   }
 }
