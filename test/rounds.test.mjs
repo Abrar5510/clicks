@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as E from '../src/echo.js';
+import { roundsFor, truthAt, SKILLS } from '../src/rounds.js';
+import { planFromRing, placesToStand, standAt } from '../src/room.js';
+
+const skills = Object.keys(SKILLS);
+const read = f => readFileSync(new URL(`../data/${f}`, import.meta.url));
+const bin = read('hrtf.bin');
+const hrtf = E.loadHrtf(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
+const net = JSON.parse(read('listener.json'));
+const click = E.modelClick();
+
+for (const id of ['small_empty_house', 'lebombo', 'photo_studio_loft_hall']) {
+  test(`${id}: every level offers all three skills from the places you can stand, and the answers are true`, () => {
+    const plan = planFromRing(JSON.parse(read(`rooms/${id}.json`)).ring);
+    const places = placesToStand(plan).map(spot => standAt(plan, spot));
+    assert.ok(places.length >= 3, `${places.length} places`);
+    const counts = [0, 2, 4].map(levelIndex => {
+      const total = Object.fromEntries(skills.map(s => [s, 0]));
+      for (const room of places) for (const r of roundsFor({ room, levelIndex, hrtf, click, net }).rounds) {
+        const [a, b] = r.headings.map(h => truthAt(room, h));
+        if (r.skill === 'doorway') assert.ok(a.open && !b.open);
+        if (r.skill === 'nearer') assert.ok(a.near < b.near);
+        if (r.skill === 'side') assert.equal(r.answer, a.side > 0 ? 'left' : 'right');
+        total[r.skill]++;
+      }
+      return skills.map(s => total[s]);
+    });
+    console.log(`  ${id}: ${places.length} places, ${counts.map(c => c.join('/')).join('  ')} (doorway/nearer/side at levels 1, 3, 5)`);
+    assert.ok(counts.flat().every(c => c >= 5), id);
+  });
+}

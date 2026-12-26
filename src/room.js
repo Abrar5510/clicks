@@ -133,7 +133,8 @@ function findOpenings(pieces) {
       if (inside.length && inside.at(-1).r - b.r > 0.5 && width >= MIN_WIDTH && width <= MAX_WIDTH) {
         const beyond = inside.map(p => p.r - chordDistance(a, b, p.deg));
         if (Math.min(...beyond) > 0.2 && median(beyond) >= MIN_BEYOND) {
-          found.push({ az: wrap360(a.deg + angle / 2), from: a.deg, to: b.deg, angle, width, beyond: median(beyond) });
+          found.push({ az: wrap360(a.deg + angle / 2), from: a.deg, to: b.deg, angle, width, beyond: median(beyond),
+            posts: [{ x: a.x, y: a.y }, { x: b.x, y: b.y }] });
           break;
         }
       }
@@ -161,4 +162,39 @@ export function distanceAt(walls, deg) {
     const t = (x1 * ey - y1 * ex) / det, s = (x1 * dy - y1 * dx) / det;
     return t > 0.05 && s >= -1e-6 && s <= 1 + 1e-6 && t < best ? t : best;
   }, Infinity);
+}
+
+// The same room heard from another spot (metres from where the photos were taken).
+export function standAt({ walls, openings }, spot) {
+  return {
+    spot,
+    walls: walls.map(w => ({ x1: w.x1 - spot.x, y1: w.y1 - spot.y, x2: w.x2 - spot.x, y2: w.y2 - spot.y })),
+    openings: openings.map(o => {
+      const posts = o.posts.map(p => ({ x: p.x - spot.x, y: p.y - spot.y }));
+      const [from, to] = posts.map(p => wrap360(Math.atan2(p.x, p.y) / DEG));
+      const angle = wrap360(to - from);
+      return { ...o, posts, from, to, angle, az: wrap360(from + angle / 2) };
+    }).filter(o => o.angle > 8 && o.angle < 130),
+  };
+}
+
+// Places worth standing: clear of the walls, in plain view of the photo spot, spread out.
+export function placesToStand(plan, count = 4, clearance = 0.8, reach = 1.7) {
+  const options = [];
+  for (let x = -reach; x <= reach; x += 0.4) for (let y = -reach; y <= reach; y += 0.4) {
+    const far = Math.hypot(x, y);
+    if (far > reach || far < 0.5) continue;
+    if (distanceAt(plan.walls, wrap360(Math.atan2(x, y) / DEG)) < far + clearance) continue;
+    const here = standAt(plan, { x, y });
+    const gap = Math.min(...Array.from({ length: 24 }, (_, i) => distanceAt(here.walls, i * 15)));
+    if (gap >= clearance) options.push({ x, y });
+  }
+  const chosen = [{ x: 0, y: 0 }];
+  while (chosen.length < count && options.length) {
+    const room = o => Math.min(...chosen.map(c => Math.hypot(c.x - o.x, c.y - o.y)));
+    const next = options.reduce((a, b) => room(b) > room(a) ? b : a);
+    if (room(next) < 0.6) break;
+    chosen.push(next);
+  }
+  return chosen;
 }

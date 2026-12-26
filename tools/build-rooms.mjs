@@ -1,6 +1,6 @@
 // Turns 360-degree room photos into the sample rooms, with the same model and code the app runs.
 // Usage: node tools/build-rooms.mjs <panorama folder> <model.onnx> [room ids...]
-// Writes data/rooms/<id>.json (ring, walls, openings), <id>.jpg (photo) and <id>-depth.png.
+// Writes data/rooms/<id>.json (the distance ring), <id>.jpg (photo) and <id>-depth.png.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -64,9 +64,8 @@ for (const [id, name] of Object.entries(ROOMS).filter(([id]) => !only.length || 
   const { ring, scales } = mergeScans(views.map(scanView));
   const { walls, openings } = planFromRing(ring);
   const round = x => Math.round(x * 100) / 100;
-  const tidy = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, round(v)]));
   writeFileSync(join(out, `${id}.json`), JSON.stringify({ id, name, credit: 'Photo: Poly Haven (CC0)', maxMetres: MAX_M,
-    ring: ring.map(round), walls: walls.map(tidy), openings: openings.map(tidy) }));
+    ring: ring.map(round) }));
   await photo.clone().jpeg({ quality: 78 }).toFile(join(out, `${id}.jpg`));
   await sharp(depthPanorama(views, scales), { raw: { width: DW, height: DH, channels: 1 } }).png().toFile(join(out, `${id}-depth.png`));
   console.log(name, '| scales', scales.map(s => s.toFixed(2)).join(' '), '\n  walls', walls.length,
