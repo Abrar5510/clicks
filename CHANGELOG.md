@@ -9,3 +9,5 @@ Everything here was made during ForgeHacks December 2026. Nothing existed before
 5. Click coach.
 6. The app: six screens, the room that lights up with sound, own photos, keyboard and screen reader use.
 7. Browser tests that play full sessions, live site, README.
+8. Questions whose clue is missing or misleading are no longer asked.
+9. Demo video.

@@ -2,7 +2,7 @@
 
 **Learn to see with sound, in your own room.**
 
-[Try it](https://clicks-echo.vercel.app) with headphones on. Demo video: VIDEO_LINK
+[Try it](https://clicks-echo.vercel.app) with headphones on. [Demo video](https://youtu.be/sO25tX65mLs) (2:34, with sound).
 
 ![The answer to a practice round: the room lit up by the click, with the way through marked](docs/answer.jpg)
 
