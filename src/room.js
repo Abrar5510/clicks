@@ -1,0 +1,164 @@
+// Room from depth: photos' depth maps -> distance in every direction -> walls and openings.
+// Pure functions, shared by the browser, the tools and the tests.
+//
+// A "ring" is 360 distances in metres, one per degree, clockwise from north, at ear height.
+
+const DEG = Math.PI / 180;
+export const CAMERA_HEIGHT = 1.5;               // metres; sets the overall scale
+const BAND = [-0.45, 0.35];                     // slice of the picture around ear height, metres (down is -)
+const MIN_WIDTH = 0.5, MAX_WIDTH = 3.5;         // what counts as a way through, metres
+const MIN_BEYOND = 0.9;                         // how much farther it must be behind the gap
+const wrap360 = d => ((d % 360) + 360) % 360;
+const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+const median = xs => quantile(xs, 0.5);
+export const toXY = (az, r) => ({ x: r * Math.sin(az * DEG), y: r * Math.cos(az * DEG) });
+
+// One view: `depth` is w*h metres along the camera axis. Returns distance per degree it covers.
+export function scanView({ depth, w, h, yaw, hfov }) {
+  const f = w / 2 / Math.tan(hfov / 2 * DEG);
+  const buckets = new Map();
+  const floor = [];
+  for (let u = 0; u < w; u++) {
+    const x = (u + 0.5 - w / 2) / f;
+    const offAxis = Math.atan(x) / DEG;
+    const column = [], low = [];
+    for (let v = 0; v < h; v++) {
+      const z = depth[v * w + u];
+      const up = -z * (v + 0.5 - h / 2) / f;
+      if (up > BAND[0] && up < BAND[1]) column.push(z * Math.hypot(x, 1));
+      if (v > h * 0.9) low.push(-up);
+    }
+    // Real floor stays at one height as you look further down it. The foot of a near wall does not.
+    const height = median(low);
+    if (Math.max(...low) - Math.min(...low) < 0.08 * height) floor.push(height);
+    if (!column.length) continue;
+    const key = Math.round(yaw + offAxis);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(median(column));
+  }
+  const samples = [...buckets].map(([key, d]) => ({ deg: wrap360(key), off: Math.abs(key - yaw), dist: median(d) }));
+  return { samples, floor: floor.length > w * 0.1 ? median(floor) : null };
+}
+
+// Views rarely agree on scale. Line them up where they overlap, then set the overall size
+// from the camera's height above the floor.
+export function mergeScans(scans) {
+  const maps = scans.map(s => new Map(s.samples.map(p => [p.deg, Math.log(p.dist)])));
+  const links = [];
+  maps.forEach((a, i) => maps.forEach((b, j) => {
+    if (i === j) return;
+    const diffs = [...a].filter(([deg]) => b.has(deg)).map(([deg, d]) => b.get(deg) - d);
+    if (diffs.length >= 4) links.push({ i, j, shift: median(diffs), weight: Math.min(diffs.length, 20) / 20 });
+  }));
+  let shifts = scans.map(() => 0);
+  for (let pass = 0; pass < 200; pass++) {
+    shifts = shifts.map((_, i) => {
+      const mine = links.filter(l => l.i === i);
+      const total = mine.reduce((s, l) => s + l.weight, 0.2); // 0.2: stay near the network's own scale
+      return mine.reduce((s, l) => s + l.weight * (l.shift + shifts[l.j]), 0) / total;
+    });
+  }
+  const heights = scans.flatMap((s, i) => s.floor === null ? [] : [s.floor * Math.exp(shifts[i])]);
+  const overall = heights.length ? CAMERA_HEIGHT / Math.max(0.5, median(heights)) : 1; // no floor in sight: trust the network
+  const size = Math.min(1.6, Math.max(0.6, overall)); // a bed under the camera must not double the room
+  const best = new Map();
+  scans.forEach((s, i) => s.samples.forEach(p => {
+    const kept = best.get(p.deg);
+    if (!kept || p.off < kept.off) best.set(p.deg, { off: p.off, dist: p.dist * Math.exp(shifts[i]) * size });
+  }));
+  if (!best.size) throw new Error('No distances could be read from these photos.');
+  const seen = Array.from({ length: 360 }, (_, d) => best.has(d));
+  const known = [...best.keys()].sort((a, b) => a - b);
+  const ring = Array.from({ length: 360 }, (_, d) => {
+    if (seen[d]) return best.get(d).dist;
+    const after = known.find(k => k > d) ?? known[0] + 360;
+    const before = known.findLast(k => k < d) ?? known.at(-1) - 360;
+    const t = (d - before) / (after - before);
+    return best.get(wrap360(before)).dist * (1 - t) + best.get(wrap360(after)).dist * t;
+  });
+  return { ring: smooth(ring), seen, scales: shifts.map(s => Math.exp(s) * size) };
+}
+
+const smooth = ring => ring.map((_, i) => median([-2, -1, 0, 1, 2].map(k => ring[wrap360(i + k)])));
+
+// Split the ring where the distance jumps, then straighten each piece into flat walls.
+// Straight walls matter: a wall that wobbles by 2 cm would scatter the echo instead of returning it.
+export function planFromRing(ring) {
+  const isBreak = i => {
+    const a = ring[i], b = ring[wrap360(i + 1)];
+    return Math.abs(b - a) > Math.max(0.25, 0.12 * Math.min(a, b));
+  };
+  const start = ring.findIndex((_, i) => isBreak(wrap360(i - 1)));
+  const order = Array.from({ length: 360 }, (_, i) => wrap360(Math.max(0, start) + i));
+  const runs = [];
+  order.forEach((deg, i) => {
+    if (i === 0 || isBreak(order[i - 1])) runs.push([]);
+    runs.at(-1).push({ deg, r: ring[deg], ...toXY(deg, ring[deg]) });
+  });
+  const solid = runs.filter(run => run.length >= 3); // one or two stray degrees are blur at an edge
+  const pieces = solid.length ? solid : runs;
+  if (start < 0) pieces[0].push(pieces[0][0]); // no breaks at all: close the loop
+  const walls = pieces.flatMap(run => {
+    const pts = straighten(run, 0.1);
+    return pts.slice(1).map((p, i) => ({ x1: pts[i].x, y1: pts[i].y, x2: p.x, y2: p.y }));
+  });
+  return { walls, openings: start < 0 ? [] : findOpenings(pieces) };
+}
+
+function straighten(pts, tolerance) {
+  if (pts.length < 3) return pts;
+  const a = pts[0], b = pts.at(-1);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const off = pts.map(p => len < 1e-6 ? Math.hypot(p.x - a.x, p.y - a.y)
+    : Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len);
+  const k = off.indexOf(Math.max(...off));
+  if (off[k] <= tolerance * Math.max(1, pts[k].r / 3)) return [a, b];
+  return [...straighten(pts.slice(0, k + 1), tolerance), ...straighten(pts.slice(k), tolerance).slice(1)];
+}
+
+// A way through: the wall stops, it is clearly farther beyond, then the wall starts again.
+function findOpenings(pieces) {
+  const n = pieces.length;
+  const found = [];
+  for (let i = 0; i < n; i++) {
+    const a = pieces[i].at(-1);
+    if (pieces[(i + 1) % n][0].r - a.r < 0.5) continue;
+    const inside = [];
+    for (let k = 1; k < n; k++) {
+      const next = pieces[(i + k) % n];
+      const b = next[0];
+      const width = Math.hypot(b.x - a.x, b.y - a.y);
+      const angle = wrap360(b.deg - a.deg);
+      if (angle > 130) break;
+      if (inside.length && inside.at(-1).r - b.r > 0.5 && width >= MIN_WIDTH && width <= MAX_WIDTH) {
+        const beyond = inside.map(p => p.r - chordDistance(a, b, p.deg));
+        if (Math.min(...beyond) > 0.2 && median(beyond) >= MIN_BEYOND) {
+          found.push({ az: wrap360(a.deg + angle / 2), from: a.deg, to: b.deg, angle, width, beyond: median(beyond) });
+          break;
+        }
+      }
+      inside.push(...next);
+    }
+  }
+  return found.filter((o, i) => !found.some((q, j) => j !== i && q.angle < o.angle && wrap360(q.az - o.from) < o.angle));
+}
+
+// Distance from you to the straight line between the two door posts, in a given direction.
+function chordDistance(a, b, deg) {
+  const dx = Math.sin(deg * DEG), dy = Math.cos(deg * DEG);
+  const ex = b.x - a.x, ey = b.y - a.y;
+  const det = dx * ey - dy * ex;
+  return Math.abs(det) < 1e-9 ? Infinity : (a.x * ey - a.y * ex) / det;
+}
+
+// Distance to the first wall in a direction, from the straightened plan.
+export function distanceAt(walls, deg) {
+  const dx = Math.sin(deg * DEG), dy = Math.cos(deg * DEG);
+  return walls.reduce((best, { x1, y1, x2, y2 }) => {
+    const ex = x2 - x1, ey = y2 - y1;
+    const det = dx * ey - dy * ex;
+    if (Math.abs(det) < 1e-9) return best;
+    const t = (x1 * ey - y1 * ex) / det, s = (x1 * dy - y1 * dx) / det;
+    return t > 0.05 && s >= -1e-6 && s <= 1 + 1e-6 && t < best ? t : best;
+  }, Infinity);
+}
